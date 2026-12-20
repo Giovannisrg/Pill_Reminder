@@ -1,0 +1,384 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../domain/models/medication.dart';
+
+/// Action IDs shared across Android and iOS notification buttons.
+class AlarmActionIds {
+  static const String categoryId = 'pill_reminder_alarm_category';
+  static const String markTaken = 'ACTION_MARK_TAKEN';
+  static const String snooze10 = 'ACTION_SNOOZE_10';
+  static const String skipDose = 'ACTION_SKIP_DOSE';
+}
+
+/// Payload emitted when the user taps a notification or one of its action buttons.
+class AlarmNotificationEvent {
+  const AlarmNotificationEvent({
+    required this.medicationId,
+    this.actionId,
+    this.notificationId,
+  });
+
+  final String medicationId;
+  final String? actionId;
+  final int? notificationId;
+}
+
+/// Background notification action entry point (required by flutter_local_notifications).
+@pragma('vm:entry-point')
+void notificationTapBackground(NotificationResponse response) {
+  debugPrint(
+    'Background alarm response: action=${response.actionId}, payload=${response.payload}',
+  );
+}
+
+/// Abstract contract for scheduling/cancelling OS-level alarms (allows clean unit testing).
+abstract class AlarmScheduler {
+  Stream<AlarmNotificationEvent> get events;
+  Future<void> initialize();
+  Future<bool> requestPermissions();
+  Future<void> scheduleMedicationAlarms(Medication medication);
+  Future<void> cancelMedicationAlarms(Medication medication);
+  Future<void> scheduleSnooze(Medication medication, {Duration delay});
+  Future<void> showInstantTestAlarm(Medication medication);
+  Future<void> silenceActiveNotification(int notificationId);
+  Future<void> syncAll(List<Medication> medications);
+}
+
+/// Real cross-platform (Android & iOS) notification and continuous-ringing alarm scheduler.
+class NotificationService implements AlarmScheduler {
+  NotificationService({FlutterLocalNotificationsPlugin? plugin})
+      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  // Channel 1: continuous looping alarm (FLAG_INSISTENT + alarm audio stream)
+  static const _alarmChannelId = 'pill_reminder_alarm_ring_v2';
+  static const _alarmChannelName = 'Alarmes de Remédios';
+  static const _alarmChannelDescription =
+      'Toca continuamente no canal de alarme até você confirmar a dose';
+
+  // Channel 2: standard notification only (single gentle ping)
+  static const _notifChannelId = 'pill_reminder_gentle_notif_v1';
+  static const _notifChannelName = 'Notificações de Remédios';
+  static const _notifChannelDescription =
+      'Notificação simples no horário do remédio (sem alarme contínuo)';
+
+  /// Android Notification.FLAG_INSISTENT (0x00000004): loops alarm audio & vibration continuously.
+  static const int _flagInsistent = 4;
+
+  final FlutterLocalNotificationsPlugin _plugin;
+  final StreamController<AlarmNotificationEvent> _eventsController =
+      StreamController<AlarmNotificationEvent>.broadcast();
+
+  bool _initialized = false;
+
+  @override
+  Stream<AlarmNotificationEvent> get events => _eventsController.stream;
+
+  @override
+  Future<void> initialize() async {
+    if (_initialized) return;
+
+    tz_data.initializeTimeZones();
+    try {
+      final localTz = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(localTz.identifier));
+    } catch (e) {
+      debugPrint('Fallback to UTC timezone: $e');
+      tz.setLocalLocation(tz.UTC);
+    }
+
+    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+
+    final darwinCategories = <DarwinNotificationCategory>[
+      DarwinNotificationCategory(
+        AlarmActionIds.categoryId,
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain(
+            AlarmActionIds.markTaken,
+            'Sim, já tomei!',
+            options: <DarwinNotificationActionOption>{
+              DarwinNotificationActionOption.foreground,
+            },
+          ),
+          DarwinNotificationAction.plain(
+            AlarmActionIds.snooze10,
+            'Adiar 10m',
+            options: <DarwinNotificationActionOption>{
+              DarwinNotificationActionOption.foreground,
+            },
+          ),
+          DarwinNotificationAction.plain(
+            AlarmActionIds.skipDose,
+            'Não vou tomar',
+            options: <DarwinNotificationActionOption>{
+              DarwinNotificationActionOption.destructive,
+              DarwinNotificationActionOption.foreground,
+            },
+          ),
+        ],
+      ),
+    ];
+
+    final darwinSettings = DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestBadgePermission: true,
+      requestSoundPermission: true,
+      notificationCategories: darwinCategories,
+    );
+
+    final initSettings = InitializationSettings(
+      android: androidSettings,
+      iOS: darwinSettings,
+    );
+
+    await _plugin.initialize(
+      settings: initSettings,
+      onDidReceiveNotificationResponse: _handleResponse,
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+    );
+
+    // Check if the app was launched directly by tapping an alarm notification.
+    final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+    if (launchDetails != null &&
+        launchDetails.didNotificationLaunchApp &&
+        launchDetails.notificationResponse != null) {
+      _handleResponse(launchDetails.notificationResponse!);
+    }
+
+    _initialized = true;
+  }
+
+  void _handleResponse(NotificationResponse response) {
+    final payload = response.payload;
+    if (payload == null || payload.isEmpty) return;
+    try {
+      final decoded = jsonDecode(payload) as Map<String, dynamic>;
+      final medId = decoded['medicationId'] as String?;
+      if (medId != null && medId.isNotEmpty) {
+        _eventsController.add(
+          AlarmNotificationEvent(
+            medicationId: medId,
+            actionId: response.actionId,
+            notificationId: response.id,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Failed to parse alarm payload: $e');
+    }
+  }
+
+  @override
+  Future<bool> requestPermissions() async {
+    bool granted = true;
+
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      final notifGranted = await android.requestNotificationsPermission();
+      await android.requestExactAlarmsPermission();
+      granted = notifGranted ?? true;
+    }
+
+    final ios = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (ios != null) {
+      final iosGranted = await ios.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      granted = iosGranted ?? true;
+    }
+
+    return granted;
+  }
+
+  NotificationDetails _buildNotificationDetails(Medication medication) {
+    const actions = <AndroidNotificationAction>[
+      AndroidNotificationAction(
+        AlarmActionIds.markTaken,
+        'Sim, já tomei!',
+        showsUserInterface: true,
+        cancelNotification: true,
+      ),
+      AndroidNotificationAction(
+        AlarmActionIds.snooze10,
+        'Adiar 10m',
+        showsUserInterface: true,
+        cancelNotification: true,
+      ),
+      AndroidNotificationAction(
+        AlarmActionIds.skipDose,
+        'Não vou tomar',
+        showsUserInterface: true,
+        cancelNotification: true,
+      ),
+    ];
+
+    final AndroidNotificationDetails androidDetails;
+    final DarwinNotificationDetails iosDetails;
+
+    if (medication.ringLikeAlarm) {
+      // Full continuous ringing alarm mode
+      androidDetails = AndroidNotificationDetails(
+        _alarmChannelId,
+        _alarmChannelName,
+        channelDescription: _alarmChannelDescription,
+        importance: Importance.max,
+        priority: Priority.max,
+        category: AndroidNotificationCategory.alarm,
+        fullScreenIntent: true,
+        ongoing: true,
+        autoCancel: true,
+        playSound: true,
+        sound: const RawResourceAndroidNotificationSound('gentle_alarm'),
+        enableVibration: true,
+        vibrationPattern: Int64List.fromList(<int>[0, 700, 400, 700, 400]),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        additionalFlags: Int32List.fromList(<int>[_flagInsistent]),
+        actions: actions,
+      );
+      iosDetails = const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        sound: 'gentle_alarm.wav',
+        interruptionLevel: InterruptionLevel.timeSensitive,
+        categoryIdentifier: AlarmActionIds.categoryId,
+      );
+    } else {
+      // Standard notification only (single default ping, no looping alarm)
+      androidDetails = const AndroidNotificationDetails(
+        _notifChannelId,
+        _notifChannelName,
+        channelDescription: _notifChannelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.reminder,
+        autoCancel: true,
+        playSound: true,
+        enableVibration: true,
+        actions: actions,
+      );
+      iosDetails = const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        interruptionLevel: InterruptionLevel.active,
+        categoryIdentifier: AlarmActionIds.categoryId,
+      );
+    }
+
+    return NotificationDetails(android: androidDetails, iOS: iosDetails);
+  }
+
+  String _payloadFor(Medication medication) =>
+      jsonEncode({'medicationId': medication.id});
+
+  tz.TZDateTime _nextInstanceOfWeekdayAndTime(
+    int weekday,
+    int hour,
+    int minute,
+  ) {
+    final now = tz.TZDateTime.now(tz.local);
+    var scheduled = tz.TZDateTime(
+      tz.local,
+      now.year,
+      now.month,
+      now.day,
+      hour,
+      minute,
+    );
+
+    while (scheduled.weekday != weekday || !scheduled.isAfter(now)) {
+      scheduled = scheduled.add(const Duration(days: 1));
+    }
+    return scheduled;
+  }
+
+  @override
+  Future<void> cancelMedicationAlarms(Medication medication) async {
+    final base = medication.notificationBaseId;
+    for (int i = 1; i <= 9; i++) {
+      await _plugin.cancel(id: base + i);
+    }
+  }
+
+  @override
+  Future<void> silenceActiveNotification(int notificationId) async {
+    await _plugin.cancel(id: notificationId);
+  }
+
+  @override
+  Future<void> scheduleMedicationAlarms(Medication medication) async {
+    if (!_initialized) await initialize();
+    await cancelMedicationAlarms(medication);
+    if (!medication.enabled || medication.weekdays.isEmpty) return;
+
+    final details = _buildNotificationDetails(medication);
+    final payload = _payloadFor(medication);
+    final base = medication.notificationBaseId;
+
+    for (final weekday in medication.weekdays) {
+      final scheduledDate = _nextInstanceOfWeekdayAndTime(
+        weekday,
+        medication.hour,
+        medication.minute,
+      );
+      await _plugin.zonedSchedule(
+        id: base + weekday,
+        title: 'Hora do remédio: ${medication.name}',
+        body: '${medication.dosage} • Toque para confirmar no calendário',
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        payload: payload,
+      );
+    }
+  }
+
+  @override
+  Future<void> scheduleSnooze(
+    Medication medication, {
+    Duration delay = const Duration(minutes: 10),
+  }) async {
+    if (!_initialized) await initialize();
+    final snoozeTime = tz.TZDateTime.now(tz.local).add(delay);
+    await _plugin.zonedSchedule(
+      id: medication.notificationBaseId + 8,
+      title: 'Lembrete adiado: ${medication.name}',
+      body: '${medication.dosage} • Hora de tomar seu remédio!',
+      scheduledDate: snoozeTime,
+      notificationDetails: _buildNotificationDetails(medication),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      payload: _payloadFor(medication),
+    );
+  }
+
+  @override
+  Future<void> showInstantTestAlarm(Medication medication) async {
+    if (!_initialized) await initialize();
+    await _plugin.show(
+      id: medication.notificationBaseId + 9,
+      title: 'Hora do remédio: ${medication.name}',
+      body: '${medication.dosage} • Toque para confirmar no calendário',
+      notificationDetails: _buildNotificationDetails(medication),
+      payload: _payloadFor(medication),
+    );
+  }
+
+  @override
+  Future<void> syncAll(List<Medication> medications) async {
+    for (final med in medications) {
+      await scheduleMedicationAlarms(med);
+    }
+  }
+}
