@@ -42,9 +42,14 @@ void notificationTapBackground(NotificationResponse response) {
 abstract class AlarmScheduler {
   Stream<AlarmNotificationEvent> get events;
   Future<void> initialize();
+  AlarmNotificationEvent? consumePendingLaunchEvent();
+  Future<AlarmNotificationEvent?> findActiveRingingAlarm(
+    List<Medication> medications,
+  );
   Future<bool> requestPermissions();
   Future<void> scheduleMedicationAlarms(Medication medication);
   Future<void> cancelMedicationAlarms(Medication medication);
+  Future<void> cancelAllAlarms();
   Future<void> scheduleSnooze(Medication medication, {Duration delay});
   Future<void> showInstantTestAlarm(Medication medication);
   Future<void> silenceActiveNotification(int notificationId);
@@ -76,9 +81,17 @@ class NotificationService implements AlarmScheduler {
       StreamController<AlarmNotificationEvent>.broadcast();
 
   bool _initialized = false;
+  AlarmNotificationEvent? _pendingLaunchEvent;
 
   @override
   Stream<AlarmNotificationEvent> get events => _eventsController.stream;
+
+  @override
+  AlarmNotificationEvent? consumePendingLaunchEvent() {
+    final pending = _pendingLaunchEvent;
+    _pendingLaunchEvent = null;
+    return pending;
+  }
 
   @override
   Future<void> initialize() async {
@@ -86,7 +99,8 @@ class NotificationService implements AlarmScheduler {
 
     tz_data.initializeTimeZones();
     try {
-      final localTz = await FlutterTimezone.getLocalTimezone();
+      final localTz = await FlutterTimezone.getLocalTimezone()
+          .timeout(const Duration(seconds: 3));
       tz.setLocalLocation(tz.getLocation(localTz.identifier));
     } catch (e) {
       debugPrint('Fallback to UTC timezone: $e');
@@ -126,9 +140,9 @@ class NotificationService implements AlarmScheduler {
     ];
 
     final darwinSettings = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
       notificationCategories: darwinCategories,
     );
 
@@ -143,34 +157,48 @@ class NotificationService implements AlarmScheduler {
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
 
-    // Check if the app was launched directly by tapping an alarm notification.
-    final launchDetails = await _plugin.getNotificationAppLaunchDetails();
-    if (launchDetails != null &&
-        launchDetails.didNotificationLaunchApp &&
-        launchDetails.notificationResponse != null) {
-      _handleResponse(launchDetails.notificationResponse!);
+    // Capture cold-start notification tap into _pendingLaunchEvent so it is NEVER
+    // dropped before MedicationViewModel finishes loading medications.
+    try {
+      final launchDetails = await _plugin
+          .getNotificationAppLaunchDetails()
+          .timeout(const Duration(seconds: 3));
+      if (launchDetails != null &&
+          launchDetails.didNotificationLaunchApp &&
+          launchDetails.notificationResponse != null) {
+        _pendingLaunchEvent =
+            _parseResponse(launchDetails.notificationResponse!);
+      }
+    } catch (e) {
+      debugPrint('Failed to inspect launch notification details: $e');
     }
 
     _initialized = true;
   }
 
-  void _handleResponse(NotificationResponse response) {
+  AlarmNotificationEvent? _parseResponse(NotificationResponse response) {
     final payload = response.payload;
-    if (payload == null || payload.isEmpty) return;
+    if (payload == null || payload.isEmpty) return null;
     try {
       final decoded = jsonDecode(payload) as Map<String, dynamic>;
       final medId = decoded['medicationId'] as String?;
       if (medId != null && medId.isNotEmpty) {
-        _eventsController.add(
-          AlarmNotificationEvent(
-            medicationId: medId,
-            actionId: response.actionId,
-            notificationId: response.id,
-          ),
+        return AlarmNotificationEvent(
+          medicationId: medId,
+          actionId: response.actionId,
+          notificationId: response.id,
         );
       }
     } catch (e) {
       debugPrint('Failed to parse alarm payload: $e');
+    }
+    return null;
+  }
+
+  void _handleResponse(NotificationResponse response) {
+    final event = _parseResponse(response);
+    if (event != null) {
+      _eventsController.add(event);
     }
   }
 
@@ -178,23 +206,27 @@ class NotificationService implements AlarmScheduler {
   Future<bool> requestPermissions() async {
     bool granted = true;
 
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    if (android != null) {
-      final notifGranted = await android.requestNotificationsPermission();
-      await android.requestExactAlarmsPermission();
-      granted = notifGranted ?? true;
-    }
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null) {
+        final notifGranted = await android.requestNotificationsPermission();
+        await android.requestExactAlarmsPermission();
+        granted = notifGranted ?? true;
+      }
 
-    final ios = _plugin.resolvePlatformSpecificImplementation<
-        IOSFlutterLocalNotificationsPlugin>();
-    if (ios != null) {
-      final iosGranted = await ios.requestPermissions(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-      granted = iosGranted ?? true;
+      final ios = _plugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      if (ios != null) {
+        final iosGranted = await ios.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        granted = iosGranted ?? true;
+      }
+    } catch (e) {
+      debugPrint('Permission request error: $e');
     }
 
     return granted;
@@ -303,6 +335,42 @@ class NotificationService implements AlarmScheduler {
     return scheduled;
   }
 
+  Future<void> _zonedScheduleSafe({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required String payload,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
+      );
+    } catch (e) {
+      // Graceful fallback if exact alarm permission was revoked on Android 14+.
+      debugPrint('Exact alarm failed ($e), falling back to inexact schedule');
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
+      );
+    }
+  }
+
   @override
   Future<void> cancelMedicationAlarms(Medication medication) async {
     final base = medication.notificationBaseId;
@@ -312,14 +380,70 @@ class NotificationService implements AlarmScheduler {
   }
 
   @override
+  Future<void> cancelAllAlarms() async {
+    if (!_initialized) await initialize();
+    await _plugin.cancelAll();
+  }
+
+  @override
   Future<void> silenceActiveNotification(int notificationId) async {
-    await _plugin.cancel(id: notificationId);
+    try {
+      await _plugin.cancel(id: notificationId);
+    } catch (e) {
+      debugPrint('Failed to silence active notification $notificationId: $e');
+    }
+  }
+
+  /// Inspects currently active OS notifications (Android & iOS) to detect an
+  /// alarm that just fired via full-screen intent even without a user tap.
+  @override
+  Future<AlarmNotificationEvent?> findActiveRingingAlarm(
+    List<Medication> medications,
+  ) async {
+    if (medications.isEmpty) return null;
+    try {
+      final active = await _plugin
+          .getActiveNotifications()
+          .timeout(const Duration(seconds: 2));
+      for (final notif in active) {
+        final id = notif.id;
+        if (id != null) {
+          for (final med in medications) {
+            final base = med.notificationBaseId;
+            if (id >= base + 1 && id <= base + 9) {
+              return AlarmNotificationEvent(
+                medicationId: med.id,
+                notificationId: id,
+              );
+            }
+          }
+        }
+        final payload = notif.payload;
+        if (payload != null && payload.isNotEmpty) {
+          final decoded = jsonDecode(payload) as Map<String, dynamic>;
+          final medId = decoded['medicationId'] as String?;
+          if (medId != null && medications.any((m) => m.id == medId)) {
+            return AlarmNotificationEvent(
+              medicationId: medId,
+              notificationId: id,
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Active notification lookup unavailable: $e');
+    }
+    return null;
   }
 
   @override
   Future<void> scheduleMedicationAlarms(Medication medication) async {
     if (!_initialized) await initialize();
     await cancelMedicationAlarms(medication);
+    await _scheduleWithoutCancelling(medication);
+  }
+
+  Future<void> _scheduleWithoutCancelling(Medication medication) async {
     if (!medication.enabled || medication.weekdays.isEmpty) return;
 
     final details = _buildNotificationDetails(medication);
@@ -332,13 +456,12 @@ class NotificationService implements AlarmScheduler {
         medication.hour,
         medication.minute,
       );
-      await _plugin.zonedSchedule(
+      await _zonedScheduleSafe(
         id: base + weekday,
         title: 'Hora do remédio: ${medication.name}',
         body: '${medication.dosage} • Toque para confirmar no calendário',
         scheduledDate: scheduledDate,
         notificationDetails: details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
         payload: payload,
       );
@@ -352,13 +475,12 @@ class NotificationService implements AlarmScheduler {
   }) async {
     if (!_initialized) await initialize();
     final snoozeTime = tz.TZDateTime.now(tz.local).add(delay);
-    await _plugin.zonedSchedule(
+    await _zonedScheduleSafe(
       id: medication.notificationBaseId + 8,
       title: 'Lembrete adiado: ${medication.name}',
       body: '${medication.dosage} • Hora de tomar seu remédio!',
       scheduledDate: snoozeTime,
       notificationDetails: _buildNotificationDetails(medication),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       payload: _payloadFor(medication),
     );
   }
@@ -375,10 +497,15 @@ class NotificationService implements AlarmScheduler {
     );
   }
 
+  /// Wipes ALL OS-scheduled notifications first so stale/orphaned alarms from
+  /// deleted medications or earlier builds can NEVER fire again, then schedules
+  /// only the user's current active medications.
   @override
   Future<void> syncAll(List<Medication> medications) async {
+    if (!_initialized) await initialize();
+    await _plugin.cancelAll();
     for (final med in medications) {
-      await scheduleMedicationAlarms(med);
+      await _scheduleWithoutCancelling(med);
     }
   }
 }

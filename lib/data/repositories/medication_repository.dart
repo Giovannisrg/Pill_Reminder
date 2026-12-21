@@ -86,9 +86,7 @@ class MedicationRepository {
   }
 
   Future<void> resetAllData(List<Medication> currentMedications) async {
-    for (final med in currentMedications) {
-      await _scheduler.cancelMedicationAlarms(med);
-    }
+    await _scheduler.cancelAllAlarms();
     await _storage.clearAll();
   }
 }

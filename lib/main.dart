@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,9 +20,11 @@ Future<void> main() async {
     alarmScheduler: NotificationService(),
   );
   final viewModel = MedicationViewModel(repository: repository);
-  await viewModel.initialize();
 
+  // Render immediately so cold-waking from a full-screen alarm over the lockscreen
+  // never hangs waiting for plugin channels or OS dialogs before the first frame.
   runApp(PillReminderApp(viewModel: viewModel));
+  unawaited(viewModel.initialize());
 }
 
 class PillReminderApp extends StatelessWidget {

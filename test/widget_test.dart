@@ -21,12 +21,29 @@ class FakeAlarmScheduler implements AlarmScheduler {
   final List<String> cancelledIds = [];
   final List<String> snoozedIds = [];
   bool permissionRequested = false;
+  int cancelAllCount = 0;
+  AlarmNotificationEvent? pendingLaunchEvent;
+  AlarmNotificationEvent? activeRingingEvent;
 
   @override
   Stream<AlarmNotificationEvent> get events => _controller.stream;
 
   @override
   Future<void> initialize() async {}
+
+  @override
+  AlarmNotificationEvent? consumePendingLaunchEvent() {
+    final pending = pendingLaunchEvent;
+    pendingLaunchEvent = null;
+    return pending;
+  }
+
+  @override
+  Future<AlarmNotificationEvent?> findActiveRingingAlarm(
+    List<Medication> medications,
+  ) async {
+    return activeRingingEvent;
+  }
 
   @override
   Future<bool> requestPermissions() async {
@@ -49,6 +66,11 @@ class FakeAlarmScheduler implements AlarmScheduler {
   }
 
   @override
+  Future<void> cancelAllAlarms() async {
+    cancelAllCount++;
+  }
+
+  @override
   Future<void> scheduleSnooze(
     Medication medication, {
     Duration delay = const Duration(minutes: 10),
@@ -60,10 +82,15 @@ class FakeAlarmScheduler implements AlarmScheduler {
   Future<void> showInstantTestAlarm(Medication medication) async {}
 
   @override
-  Future<void> silenceActiveNotification(int notificationId) async {}
+  Future<void> silenceActiveNotification(int notificationId) async {
+    if (activeRingingEvent?.notificationId == notificationId) {
+      activeRingingEvent = null;
+    }
+  }
 
   @override
   Future<void> syncAll(List<Medication> medications) async {
+    cancelAllCount++;
     for (final med in medications) {
       await scheduleMedicationAlarms(med);
     }
@@ -113,6 +140,58 @@ void main() {
     final today = DateTime.now();
     await vm.markDose('med_custom_1', today, DoseStatus.taken);
     expect(vm.statusFor('med_custom_1', today), DoseStatus.taken);
+  });
+
+  test('Clears stale OS alarms on init and handles cold-start & full-screen alarms',
+      () async {
+    final storage = StorageService();
+    const med = Medication(
+      id: 'med_real_1',
+      name: 'Remédio Real',
+      dosage: '1 comprimido',
+      hour: 21,
+      minute: 0,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+    );
+    await storage.setOnboardingCompleted(true);
+    await storage.saveUserName('Giovanni');
+    await storage.saveMedications([med]);
+
+    // Case 1: cold-start notification tap is preserved and opens ringing screen
+    final scheduler1 = FakeAlarmScheduler()
+      ..pendingLaunchEvent = const AlarmNotificationEvent(
+        medicationId: 'med_real_1',
+        notificationId: 42,
+      );
+    final vm1 = MedicationViewModel(
+      repository: MedicationRepository(
+        storageService: storage,
+        alarmScheduler: scheduler1,
+      ),
+    );
+    await vm1.initialize();
+
+    expect(scheduler1.cancelAllCount, 1);
+    expect(vm1.ringingMedication?.id, 'med_real_1');
+    expect(scheduler1.permissionRequested, isFalse);
+
+    // Case 2: full-screen intent wakes app while already open in background
+    final scheduler2 = FakeAlarmScheduler();
+    final vm2 = MedicationViewModel(
+      repository: MedicationRepository(
+        storageService: storage,
+        alarmScheduler: scheduler2,
+      ),
+    );
+    await vm2.initialize();
+    expect(vm2.ringingMedication, isNull);
+
+    scheduler2.activeRingingEvent = const AlarmNotificationEvent(
+      medicationId: 'med_real_1',
+      notificationId: 99,
+    );
+    await vm2.checkActiveRingingAlarm();
+    expect(vm2.ringingMedication?.id, 'med_real_1');
   });
 
   testWidgets(

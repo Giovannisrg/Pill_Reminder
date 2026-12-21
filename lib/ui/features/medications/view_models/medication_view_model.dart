@@ -43,8 +43,7 @@ class MedicationViewModel extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await _repository.alarmScheduler.initialize();
-
+    // 1. Load local user data first (fast) so UI can render immediately.
     final loaded = await _repository.loadInitialData();
     _onboardingCompleted = loaded.onboardingCompleted;
     _userName = loaded.userName;
@@ -53,17 +52,49 @@ class MedicationViewModel extends ChangeNotifier {
       ..sort(_compareMedications);
     _doseLogs = loaded.logs;
 
-    if (_onboardingCompleted) {
-      _notificationsGranted =
-          await _repository.alarmScheduler.requestPermissions();
-      await _repository.syncAllAlarms(_medications);
-    }
-
+    // 2. Subscribe to live notification events BEFORE initializing the plugin.
     _alarmSub?.cancel();
     _alarmSub = _repository.alarmScheduler.events.listen(_onAlarmEvent);
 
+    try {
+      await _repository.alarmScheduler.initialize();
+    } catch (e) {
+      debugPrint('AlarmScheduler initialization error: $e');
+    }
+
+    // 3. Process any cold-start alarm tap OR active full-screen alarm notification
+    // BEFORE running syncAll (which clears active/ghost notifications).
+    final launchEvent =
+        _repository.alarmScheduler.consumePendingLaunchEvent() ??
+            await _repository.alarmScheduler
+                .findActiveRingingAlarm(_medications);
+    if (launchEvent != null) {
+      await _onAlarmEvent(launchEvent);
+    }
+
     _isLoading = false;
     notifyListeners();
+
+    // 4. Sync OS alarms in the background (always runs cancelAll() first so
+    // stale/ghost alarms from older versions or deleted meds can never fire).
+    try {
+      await _repository.syncAllAlarms(_medications);
+    } catch (e) {
+      debugPrint('Background alarm sync error: $e');
+    }
+  }
+
+  /// Called when the app returns to the foreground (e.g., woken by a full-screen
+  /// alarm intent while already open in background).
+  Future<void> checkActiveRingingAlarm() async {
+    if (_isLoading || _ringingMedication != null || _medications.isEmpty) {
+      return;
+    }
+    final activeEvent = await _repository.alarmScheduler
+        .findActiveRingingAlarm(_medications);
+    if (activeEvent != null) {
+      await _onAlarmEvent(activeEvent);
+    }
   }
 
   /// Requests OS notification & exact alarm permissions (called during onboarding).
