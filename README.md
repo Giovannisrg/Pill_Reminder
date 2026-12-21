@@ -82,5 +82,6 @@ flutter run
 
 ## 🔄 CI/CD (GitHub Actions)
 
-- **CI (`ci.yml`):** roda automaticamente a cada `push` na `main` e em Pull Requests — executa `flutter analyze`, `flutter test`, gera o APK de release (disponível nos *Artifacts*) e valida o build iOS (`--no-codesign`).
+- **CI (`ci.yml`):** roda automaticamente a cada `push` na `main` e em Pull Requests — executa `flutter analyze`, `flutter test` e gera o APK de release (disponível nos *Artifacts*).
+- **iOS Build Check (`ios-check.yml`):** valida a compilação iOS (`--no-codesign`) no runner macOS sob demanda (*Run workflow*) ou em tags de release.
 - **Release (`release.yml`):** ao publicar uma tag semântica (ex.: `git tag v1.0.0 && git push origin v1.0.0`), gera o `.apk` e o `.aab` e cria automaticamente uma **GitHub Release** com os arquivos prontos para download.

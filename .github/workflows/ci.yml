@@ -66,23 +66,3 @@ jobs:
           name: pill-reminder-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
-
-  build-ios:
-    name: Build iOS (no-codesign)
-    needs: analyze-and-test
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Flutter (stable)
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build iOS release (no codesign)
-        run: flutter build ios --release --no-codesign
