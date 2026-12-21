@@ -204,13 +204,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildWelcomeStep(AppPalette p) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 28),
       child: Column(
         children: [
-          const SizedBox(height: 8),
           Container(
-            width: 156,
-            height: 156,
+            width: 124,
+            height: 124,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: p.primary.withValues(alpha: 0.12),
@@ -218,48 +217,72 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             alignment: Alignment.center,
             child: Container(
-              width: 118,
-              height: 118,
+              width: 94,
+              height: 94,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: p.primary.withValues(alpha: 0.22),
               ),
               alignment: Alignment.center,
-              child: const KawaiiPillMascot(size: 84),
+              child: const KawaiiPillMascot(size: 68),
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           Text(
             'Bem-vindo ao Pill Reminder!',
             textAlign: TextAlign.center,
-            style: AppTheme.display(size: 27, color: p.textPrimary),
+            style: AppTheme.display(size: 25, color: p.textPrimary),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
-            'Seu cantinho leve e fofo para acompanhar seus remédios e lembrar de cada dose no horário certo.',
+            'Seu cantinho leve e fofo para lembrar de cada dose no horário certo.',
             textAlign: TextAlign.center,
-            style: AppTheme.body(size: 14, color: p.textSecondary),
+            style: AppTheme.body(size: 13, color: p.textSecondary),
           ),
-          const SizedBox(height: 26),
-          _FeatureTile(
-            icon: Icons.calendar_today_rounded,
-            title: 'Calendário semanal',
-            subtitle: 'Veja seus dias e marque o que já tomou em um toque.',
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Escolha seu tema',
+              style: AppTheme.body(
+                size: 13,
+                weight: FontWeight.w700,
+                color: p.accent,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ThemePickerGrid(
+            selectedId: widget.viewModel.themeId,
+            onSelect: (id) => widget.viewModel.setTheme(id),
           ),
           const SizedBox(height: 12),
-          _FeatureTile(
-            icon: Icons.notifications_active_outlined,
-            title: 'Alarmes que funcionam',
-            subtitle:
-                'Escolha entre alarme contínuo ou notificação simples nos seus horários.',
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: p.surfaceGlow.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.border.withValues(alpha: 0.7)),
+            ),
+            child: Row(
+              children: [
+                const KawaiiPillMascot(size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Você pode alterar o tema depois tocando no ícone da pílula no topo da tela.',
+                    style: AppTheme.body(
+                      size: 11,
+                      weight: FontWeight.w600,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          _FeatureTile(
-            icon: Icons.palette_outlined,
-            title: 'Personalize com seu tema',
-            subtitle: 'Troque as cores do app quando quiser entre 6 temas fofos.',
-          ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 22),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
@@ -316,7 +339,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 4),
           Center(
             child: Text(
-              'Escolha seu nome, o tema favorito e ative os alarmes.',
+              'Me diga seu nome e ative os alarmes para o app conseguir te avisar.',
               textAlign: TextAlign.center,
               style: AppTheme.body(size: 13, color: p.textSecondary),
             ),
@@ -363,22 +386,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 18),
-
-          Text(
-            'Escolha seu tema',
-            style: AppTheme.body(
-              size: 13,
-              weight: FontWeight.w700,
-              color: p.accent,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ThemePickerGrid(
-            selectedId: widget.viewModel.themeId,
-            onSelect: (id) => widget.viewModel.setTheme(id),
-          ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 22),
 
           // Permissions card
           Container(
@@ -863,69 +871,5 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       case MedicationIconType.pill:
         return Icons.medication_outlined;
     }
-  }
-}
-
-class _FeatureTile extends StatelessWidget {
-  const _FeatureTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.border.withValues(alpha: 0.8)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: p.surfaceGlow,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              icon,
-              color: p.isDark ? p.accent : p.primary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppTheme.body(
-                    size: 14,
-                    weight: FontWeight.w700,
-                    color: p.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: AppTheme.body(size: 12, color: p.textSecondary),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

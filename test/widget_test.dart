@@ -315,20 +315,28 @@ void main() {
     await tester.pumpWidget(PillReminderApp(viewModel: vm));
     await tester.pumpAndSettle();
 
-    // Step 1: Welcome screen
+    // Step 1: Welcome screen with live theme selector & pill-icon hint
     expect(find.text('Bem-vindo ao Pill Reminder!'), findsOneWidget);
-    await tester.tap(find.text('Começar configuração'));
-    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Você pode alterar o tema depois tocando no ícone da pílula no topo da tela.',
+      ),
+      findsOneWidget,
+    );
 
-    // Step 2: Name, theme selection & notification permissions
-    expect(find.text('Vamos deixar com a sua cara'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'Giovanni');
-
-    // Select Palmeiras Green theme live during onboarding
+    // Select Palmeiras Green theme live right on the first screen
     await tester.ensureVisible(find.text('Verde e Branco'));
     await tester.tap(find.text('Verde e Branco'));
     await tester.pumpAndSettle();
     expect(vm.themeId, AppThemeId.palmeirasGreen);
+
+    await tester.ensureVisible(find.text('Começar configuração'));
+    await tester.tap(find.text('Começar configuração'));
+    await tester.pumpAndSettle();
+
+    // Step 2: Name & notification permissions
+    expect(find.text('Vamos deixar com a sua cara'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Giovanni');
 
     await tester.ensureVisible(find.text('Permitir notificações e alarmes'));
     await tester.tap(find.text('Permitir notificações e alarmes'));
