@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../domain/models/medication.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/kawaii_pill_mascot.dart';
+import '../../../core/widgets/medication_color_picker.dart';
 import '../../../core/widgets/theme_picker_grid.dart';
 import '../../medications/view_models/medication_view_model.dart';
 
@@ -35,6 +36,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   TimeOfDay _selectedTime = const TimeOfDay(hour: 8, minute: 0);
   final Set<int> _selectedWeekdays = {1, 2, 3, 4, 5, 6, 7};
   MedicationIconType _selectedIcon = MedicationIconType.pill;
+  MedicationColorId _selectedColor = MedicationColorId.themeDefault;
   bool _ringLikeAlarm = true;
   bool _isSaving = false;
 
@@ -107,6 +109,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       enabled: true,
       ringLikeAlarm: _ringLikeAlarm,
       icon: _selectedIcon,
+      color: _selectedColor,
     );
 
     await widget.viewModel.completeOnboarding(
@@ -637,6 +640,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 );
               }).toList(),
+            ),
+            const SizedBox(height: 16),
+
+            Text(
+              'Cor do remédio / alarme',
+              style: AppTheme.body(
+                size: 13,
+                weight: FontWeight.w700,
+                color: p.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            MedicationColorPicker(
+              selected: _selectedColor,
+              onSelect: (c) => setState(() => _selectedColor = c),
             ),
             const SizedBox(height: 16),
 

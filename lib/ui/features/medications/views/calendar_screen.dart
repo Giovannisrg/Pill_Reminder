@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/medication.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/medication_colors.dart';
 import '../../../core/widgets/kawaii_pill_mascot.dart';
 import '../../../core/widgets/theme_picker_grid.dart';
 import '../view_models/medication_view_model.dart';
@@ -525,9 +526,24 @@ class _MedicationChecklistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final mc = MedicationAccent.resolve(medication.color, p);
     final isPending = status == DoseStatus.pending;
     final isTaken = status == DoseStatus.taken;
     final isSkipped = status == DoseStatus.skipped;
+    final hasCustomColor = medication.color != MedicationColorId.themeDefault;
+
+    final iconBg = isSkipped
+        ? p.skipBg
+        : hasCustomColor
+            ? mc.tintBg
+            : (isTaken ? p.takenBg : mc.tintBg);
+    final iconColor = isSkipped
+        ? p.skip
+        : hasCustomColor
+            ? mc.tintText
+            : (isTaken ? p.taken : mc.tintText);
+    final takenBadgeBg = hasCustomColor ? mc.tintBg : p.takenBg;
+    final takenBadgeFg = hasCustomColor ? mc.tintText : p.taken;
 
     return InkWell(
       onTap: onTap,
@@ -539,33 +555,39 @@ class _MedicationChecklistCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isPending
-                ? p.primary.withValues(alpha: 0.6)
-                : p.border.withValues(alpha: 0.8),
+                ? mc.main.withValues(alpha: 0.65)
+                : hasCustomColor
+                    ? mc.main.withValues(alpha: p.isDark ? 0.35 : 0.42)
+                    : p.border.withValues(alpha: 0.8),
+            width: isPending ? 1.4 : 1,
           ),
         ),
         child: Column(
           children: [
             Row(
               children: [
+                if (hasCustomColor) ...[
+                  Container(
+                    width: 4,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: mc.main,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 Container(
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: isTaken
-                        ? p.takenBg
-                        : isSkipped
-                            ? p.skipBg
-                            : p.surfaceGlow,
+                    color: iconBg,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
                     _iconData(medication.icon),
                     size: 22,
-                    color: isTaken
-                        ? p.taken
-                        : isSkipped
-                            ? p.skip
-                            : (p.isDark ? p.accent : p.primary),
+                    color: iconColor,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -601,20 +623,24 @@ class _MedicationChecklistCard extends StatelessWidget {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: p.takenBg,
+                        color: takenBadgeBg,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.check_rounded, size: 15, color: p.taken),
+                          Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: takenBadgeFg,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             'Tomado',
                             style: AppTheme.body(
                               size: 12,
                               weight: FontWeight.w700,
-                              color: p.taken,
+                              color: takenBadgeFg,
                             ),
                           ),
                         ],
@@ -650,7 +676,9 @@ class _MedicationChecklistCard extends StatelessWidget {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: p.primary.withValues(alpha: 0.16),
+                      color: hasCustomColor
+                          ? mc.tintBg
+                          : p.primary.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -658,7 +686,7 @@ class _MedicationChecklistCard extends StatelessWidget {
                       style: AppTheme.display(
                         size: 12,
                         weight: FontWeight.w500,
-                        color: p.tabActiveText,
+                        color: hasCustomColor ? mc.tintText : p.tabActiveText,
                       ),
                     ),
                   ),
@@ -672,8 +700,8 @@ class _MedicationChecklistCard extends StatelessWidget {
                     child: ElevatedButton.icon(
                       onPressed: onMarkTaken,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: p.primary,
-                        foregroundColor: p.onPrimary,
+                        backgroundColor: mc.main,
+                        foregroundColor: mc.onMain,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         shape: RoundedRectangleBorder(
@@ -686,7 +714,7 @@ class _MedicationChecklistCard extends StatelessWidget {
                         style: AppTheme.body(
                           size: 12,
                           weight: FontWeight.w700,
-                          color: p.onPrimary,
+                          color: mc.onMain,
                         ),
                       ),
                     ),

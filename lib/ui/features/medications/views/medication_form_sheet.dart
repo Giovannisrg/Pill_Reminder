@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/medication.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/medication_color_picker.dart';
 
 /// Cute modal bottom sheet for creating or editing a medication & alarm.
 class MedicationFormSheet extends StatefulWidget {
@@ -29,6 +30,7 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
   late TimeOfDay _selectedTime;
   late Set<int> _selectedWeekdays;
   late MedicationIconType _selectedIcon;
+  late MedicationColorId _selectedColor;
   late bool _ringLikeAlarm;
 
   static const _dayOrder = [7, 1, 2, 3, 4, 5, 6];
@@ -47,6 +49,7 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
     _selectedWeekdays =
         med != null ? Set<int>.from(med.weekdays) : {1, 2, 3, 4, 5, 6, 7};
     _selectedIcon = med?.icon ?? MedicationIconType.pill;
+    _selectedColor = med?.color ?? MedicationColorId.themeDefault;
     _ringLikeAlarm = med?.ringLikeAlarm ?? true;
   }
 
@@ -93,6 +96,7 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
       enabled: existing?.enabled ?? true,
       ringLikeAlarm: _ringLikeAlarm,
       icon: _selectedIcon,
+      color: _selectedColor,
     );
     widget.onSave(med);
     Navigator.of(context).pop();
@@ -284,6 +288,22 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
                     ),
                   );
                 }).toList(),
+              ),
+              const SizedBox(height: 16),
+
+              // Color selector (independent of global theme)
+              Text(
+                'Cor do remédio / alarme',
+                style: AppTheme.body(
+                  size: 13,
+                  weight: FontWeight.w700,
+                  color: p.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              MedicationColorPicker(
+                selected: _selectedColor,
+                onSelect: (c) => setState(() => _selectedColor = c),
               ),
               const SizedBox(height: 16),
 

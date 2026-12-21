@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/services/alarm_sound_service.dart';
 import '../../../../domain/models/medication.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/medication_colors.dart';
 import '../../../core/widgets/kawaii_pill_mascot.dart';
 
-/// Tela 3: Alarme Tocando — toca o som melódico em loop + vibração até o usuário responder.
+/// Tela 3: Alarme Tocando — assume integralmente a cor escolhida para aquele
+/// remédio (ou a cor do tema ativo se o usuário deixou em "Tema").
 class AlarmRingingScreen extends StatefulWidget {
   const AlarmRingingScreen({
     super.key,
@@ -73,11 +75,12 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final med = widget.medication;
+    final mc = MedicationAccent.resolve(med.color, p);
     final subtitle =
         med.notes.isNotEmpty ? '${med.dosage} • ${med.notes}' : med.dosage;
 
     return Scaffold(
-      backgroundColor: p.bg,
+      backgroundColor: mc.ringBg,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -105,9 +108,9 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                 vertical: 7,
                               ),
                               decoration: BoxDecoration(
-                                color: p.surface,
+                                color: mc.ringCardBg,
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: p.border),
+                                border: Border.all(color: mc.ringBorder),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -117,8 +120,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                         ? Icons.volume_off_rounded
                                         : Icons.volume_up_rounded,
                                     size: 16,
-                                    color:
-                                        _isMuted ? p.textMuted : p.tabActiveText,
+                                    color: _isMuted ? p.textMuted : mc.tintText,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
@@ -126,9 +128,8 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                     style: AppTheme.body(
                                       size: 12,
                                       weight: FontWeight.w700,
-                                      color: _isMuted
-                                          ? p.textMuted
-                                          : p.tabActiveText,
+                                      color:
+                                          _isMuted ? p.textMuted : mc.tintText,
                                     ),
                                   ),
                                 ],
@@ -143,11 +144,12 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color:
-                                p.primary.withValues(alpha: p.tabActiveOpacity),
+                            color: mc.main.withValues(
+                              alpha: p.isDark ? 0.22 : 0.14,
+                            ),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                              color: p.primary.withValues(alpha: 0.4),
+                              color: mc.main.withValues(alpha: 0.45),
                             ),
                           ),
                           child: Row(
@@ -156,7 +158,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                               Icon(
                                 Icons.notifications_active_outlined,
                                 size: 16,
-                                color: p.tabActiveText,
+                                color: mc.tintText,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -164,7 +166,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                 style: AppTheme.body(
                                   size: 12,
                                   weight: FontWeight.w700,
-                                  color: p.tabActiveText,
+                                  color: mc.tintText,
                                 ),
                               ),
                             ],
@@ -181,7 +183,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                       ],
                     ),
 
-                    // Pulsing Kawaii Mascot
+                    // Pulsing Kawaii Mascot in the medication's color
                     ScaleTransition(
                       scale: _pulseAnimation,
                       child: Container(
@@ -189,9 +191,9 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                         height: 184,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: p.primary.withValues(alpha: 0.12),
+                          color: mc.main.withValues(alpha: 0.13),
                           border: Border.all(
-                            color: p.primary.withValues(alpha: 0.28),
+                            color: mc.main.withValues(alpha: 0.32),
                           ),
                         ),
                         alignment: Alignment.center,
@@ -200,10 +202,15 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                           height: 138,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: p.primary.withValues(alpha: 0.22),
+                            color: mc.main.withValues(alpha: 0.24),
                           ),
                           alignment: Alignment.center,
-                          child: const KawaiiPillMascot(size: 98),
+                          child: KawaiiPillMascot(
+                            size: 98,
+                            topColor: mc.pillTop,
+                            bottomColor: mc.pillBot,
+                            faceColor: mc.pillFace,
+                          ),
                         ),
                       ),
                     ),
@@ -216,9 +223,11 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                         vertical: 18,
                       ),
                       decoration: BoxDecoration(
-                        color: p.surface,
+                        color: mc.ringCardBg,
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: p.border),
+                        border: Border.all(
+                          color: mc.main.withValues(alpha: 0.45),
+                        ),
                       ),
                       child: Column(
                         children: [
@@ -237,7 +246,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                             style: AppTheme.body(
                               size: 14,
                               weight: FontWeight.w600,
-                              color: p.accent,
+                              color: mc.tintText,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -263,7 +272,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                               borderRadius: BorderRadius.circular(22),
                               boxShadow: [
                                 BoxShadow(
-                                  color: p.primary.withValues(alpha: 0.4),
+                                  color: mc.main.withValues(alpha: 0.42),
                                   blurRadius: 20,
                                   offset: const Offset(0, 8),
                                 ),
@@ -273,8 +282,8 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                               onPressed: () =>
                                   _handleAction(widget.onMarkTaken),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: p.primary,
-                                foregroundColor: p.onPrimary,
+                                backgroundColor: mc.main,
+                                foregroundColor: mc.onMain,
                                 elevation: 0,
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 18),
@@ -287,7 +296,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                 'Sim, já tomei!',
                                 style: AppTheme.display(
                                   size: 18,
-                                  color: p.onPrimary,
+                                  color: mc.onMain,
                                 ),
                               ),
                             ),
@@ -301,9 +310,9 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                 onPressed: () =>
                                     _handleAction(widget.onSnooze),
                                 style: OutlinedButton.styleFrom(
-                                  backgroundColor: p.surfaceAlt,
-                                  foregroundColor: p.tabActiveText,
-                                  side: BorderSide(color: p.border),
+                                  backgroundColor: mc.ringCardBg,
+                                  foregroundColor: mc.tintText,
+                                  side: BorderSide(color: mc.ringBorder),
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 15),
                                   shape: RoundedRectangleBorder(
@@ -313,14 +322,14 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                 icon: Icon(
                                   Icons.access_time_rounded,
                                   size: 17,
-                                  color: p.tabActiveText,
+                                  color: mc.tintText,
                                 ),
                                 label: Text(
                                   'Adiar 10m',
                                   style: AppTheme.body(
                                     size: 13,
                                     weight: FontWeight.w700,
-                                    color: p.tabActiveText,
+                                    color: mc.tintText,
                                   ),
                                 ),
                               ),

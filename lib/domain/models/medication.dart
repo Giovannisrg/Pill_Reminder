@@ -15,6 +15,27 @@ enum MedicationIconType {
   }
 }
 
+/// Optional per-medication/alarm accent color (independent of the global app theme).
+/// `themeDefault` inherits the active app theme color automatically.
+enum MedicationColorId {
+  themeDefault,
+  purple,
+  pink,
+  coral,
+  orange,
+  yellow,
+  green,
+  blue,
+  cyan;
+
+  static MedicationColorId fromString(String? value) {
+    return MedicationColorId.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => MedicationColorId.themeDefault,
+    );
+  }
+}
+
 /// Dose status for a given medication on a specific calendar date.
 enum DoseStatus {
   pending,
@@ -46,6 +67,16 @@ String dateKey(DateTime date) {
   return '$y-$m-$d';
 }
 
+/// Stable 32-bit FNV-1a hash so notification IDs never change across Dart/Flutter versions.
+int _stableFnv1a32(String input) {
+  int hash = 0x811C9DC5;
+  for (int i = 0; i < input.length; i++) {
+    hash ^= input.codeUnitAt(i);
+    hash = (hash * 0x01000193) & 0xFFFFFFFF;
+  }
+  return hash;
+}
+
 /// Domain model for a scheduled medication & its alarm configuration.
 class Medication {
   const Medication({
@@ -59,6 +90,7 @@ class Medication {
     this.enabled = true,
     this.ringLikeAlarm = true,
     this.icon = MedicationIconType.pill,
+    this.color = MedicationColorId.themeDefault,
   });
 
   /// Unique string ID (also used to derive stable integer notification IDs).
@@ -76,6 +108,9 @@ class Medication {
   /// When true, rings continuously like an alarm clock; when false, fires a standard notification only.
   final bool ringLikeAlarm;
   final MedicationIconType icon;
+
+  /// Individual accent color for this medication/alarm (`themeDefault` follows app theme).
+  final MedicationColorId color;
 
   String get formattedTime =>
       '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
@@ -100,8 +135,9 @@ class Medication {
     return null;
   }
 
-  /// Stable base integer ID for scheduling up to 7 weekday notifications + 1 snooze.
-  int get notificationBaseId => (id.hashCode & 0x00FFFFFF) * 10;
+  /// Stable, deterministic base integer ID (fits comfortably in signed 32-bit int)
+  /// reserving slots +1..+7 for weekdays, +8 for snooze, and +9 for instant tests.
+  int get notificationBaseId => (_stableFnv1a32(id) & 0x00FFFFFF) * 10;
 
   Medication copyWith({
     String? id,
@@ -114,6 +150,7 @@ class Medication {
     bool? enabled,
     bool? ringLikeAlarm,
     MedicationIconType? icon,
+    MedicationColorId? color,
   }) {
     return Medication(
       id: id ?? this.id,
@@ -126,6 +163,7 @@ class Medication {
       enabled: enabled ?? this.enabled,
       ringLikeAlarm: ringLikeAlarm ?? this.ringLikeAlarm,
       icon: icon ?? this.icon,
+      color: color ?? this.color,
     );
   }
 
@@ -140,6 +178,7 @@ class Medication {
         'enabled': enabled,
         'ringLikeAlarm': ringLikeAlarm,
         'icon': icon.name,
+        'color': color.name,
       };
 
   factory Medication.fromJson(Map<String, dynamic> json) {
@@ -150,10 +189,12 @@ class Medication {
       notes: (json['notes'] as String?) ?? '',
       hour: json['hour'] as int,
       minute: json['minute'] as int,
-      weekdays: (json['weekdays'] as List<dynamic>).map((e) => e as int).toList(),
+      weekdays:
+          (json['weekdays'] as List<dynamic>).map((e) => e as int).toList(),
       enabled: (json['enabled'] as bool?) ?? true,
       ringLikeAlarm: (json['ringLikeAlarm'] as bool?) ?? true,
       icon: MedicationIconType.fromString(json['icon'] as String?),
+      color: MedicationColorId.fromString(json['color'] as String?),
     );
   }
 

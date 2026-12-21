@@ -11,10 +11,16 @@ class KawaiiPillMascot extends StatelessWidget {
     super.key,
     this.size = 64,
     this.palette,
+    this.topColor,
+    this.bottomColor,
+    this.faceColor,
   });
 
   final double size;
   final AppPalette? palette;
+  final Color? topColor;
+  final Color? bottomColor;
+  final Color? faceColor;
 
   @override
   Widget build(BuildContext context) {
@@ -24,9 +30,9 @@ class KawaiiPillMascot extends StatelessWidget {
       height: size,
       child: CustomPaint(
         painter: _KawaiiPillPainter(
-          topColor: p.pillTop,
-          bottomColor: p.pillBot,
-          faceColor: p.pillFace,
+          topColor: topColor ?? p.pillTop,
+          bottomColor: bottomColor ?? p.pillBot,
+          faceColor: faceColor ?? p.pillFace,
         ),
       ),
     );

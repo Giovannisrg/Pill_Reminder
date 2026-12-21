@@ -252,6 +252,40 @@ void main() {
     expect(scheduler.snoozedIds, contains('med_bg_1'));
   });
 
+  test('Medication color serialization and deterministic FNV-1a notification IDs',
+      () {
+    const medA = Medication(
+      id: 'med_stable_id_123',
+      name: 'Colágeno',
+      dosage: '2 cápsulas',
+      hour: 16,
+      minute: 0,
+      weekdays: [1, 3, 5],
+      color: MedicationColorId.pink,
+    );
+    const medB = Medication(
+      id: 'med_stable_id_123',
+      name: 'Colágeno',
+      dosage: '2 cápsulas',
+      hour: 16,
+      minute: 0,
+      weekdays: [1, 3, 5],
+    );
+
+    expect(medA.notificationBaseId, medB.notificationBaseId);
+    expect(medA.notificationBaseId, greaterThan(0));
+
+    final roundTrip = Medication.fromJson(medA.toJson());
+    expect(roundTrip.color, MedicationColorId.pink);
+
+    // Missing color field falls back to themeDefault
+    final legacyJson = medA.toJson()..remove('color');
+    expect(
+      Medication.fromJson(legacyJson).color,
+      MedicationColorId.themeDefault,
+    );
+  });
+
   testWidgets(
       'Full first-run onboarding flow -> Calendar -> Alarms -> Ringing confirmation',
       (tester) async {
@@ -296,11 +330,15 @@ void main() {
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
 
-    // Step 3: Register first medication
+    // Step 3: Register first medication (with custom per-medication color "Rosa")
     expect(find.text('Cadastre seu primeiro remédio'), findsOneWidget);
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Dipirona');
     await tester.enterText(fields.at(1), '1 comprimido');
+
+    await tester.ensureVisible(find.text('Rosa'));
+    await tester.tap(find.text('Rosa'));
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Salvar e entrar no app'));
     await tester.tap(find.text('Salvar e entrar no app'));
@@ -310,6 +348,7 @@ void main() {
     expect(find.text('Olá, Giovanni!'), findsOneWidget);
     expect(find.text('Dipirona'), findsOneWidget);
     expect(vm.medications.length, 1);
+    expect(vm.medications.first.color, MedicationColorId.pink);
 
     // Switch to Alarms tab
     await tester.tap(find.text('Alarmes'));

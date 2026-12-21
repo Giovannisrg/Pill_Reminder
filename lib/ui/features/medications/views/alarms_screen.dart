@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/medication.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/medication_colors.dart';
 import '../view_models/medication_view_model.dart';
 
 /// Tela 2: Aba de Alarmes — configure horários, dias da semana e modo Alarme vs. Notificação.
@@ -201,6 +202,8 @@ class _AlarmCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final mc = MedicationAccent.resolve(medication.color, p);
+    final hasCustomColor = medication.color != MedicationColorId.themeDefault;
     final enabled = medication.enabled;
 
     return InkWell(
@@ -213,7 +216,11 @@ class _AlarmCard extends StatelessWidget {
           color: enabled ? p.surface : p.surfaceDisabled,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: enabled ? p.border : p.borderDisabled,
+            color: !enabled
+                ? p.borderDisabled
+                : hasCustomColor
+                    ? mc.main.withValues(alpha: p.isDark ? 0.42 : 0.48)
+                    : p.border,
           ),
         ),
         child: Column(
@@ -222,6 +229,17 @@ class _AlarmCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                if (hasCustomColor) ...[
+                  Container(
+                    width: 4,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: enabled ? mc.main : p.borderDisabled,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,8 +269,8 @@ class _AlarmCard extends StatelessWidget {
                 Switch(
                   value: enabled,
                   onChanged: onToggle,
-                  activeThumbColor: p.onPrimary,
-                  activeTrackColor: p.primary,
+                  activeThumbColor: mc.onMain,
+                  activeTrackColor: mc.main,
                   inactiveThumbColor: p.textMuted,
                   inactiveTrackColor: p.inactiveSwitchTrack,
                   trackOutlineColor:
@@ -276,7 +294,10 @@ class _AlarmCard extends StatelessWidget {
                         height: 24,
                         decoration: BoxDecoration(
                           color: active
-                              ? p.primary.withValues(alpha: p.isDark ? 0.3 : 0.16)
+                              ? (hasCustomColor
+                                  ? mc.tintBg
+                                  : p.primary
+                                      .withValues(alpha: p.isDark ? 0.3 : 0.16))
                               : p.inactiveChipBg,
                           borderRadius: BorderRadius.circular(9),
                         ),
@@ -286,7 +307,11 @@ class _AlarmCard extends StatelessWidget {
                           style: AppTheme.body(
                             size: 10,
                             weight: FontWeight.w700,
-                            color: active ? p.tabActiveText : p.textMuted,
+                            color: active
+                                ? (hasCustomColor
+                                    ? mc.tintText
+                                    : p.tabActiveText)
+                                : p.textMuted,
                           ),
                         ),
                       ),
@@ -308,15 +333,17 @@ class _AlarmCard extends StatelessWidget {
                         color: !enabled
                             ? p.inactiveChipBg
                             : medication.ringLikeAlarm
-                                ? p.primary
-                                    .withValues(alpha: p.tabActiveOpacity)
+                                ? (hasCustomColor
+                                    ? mc.tintBg
+                                    : p.primary
+                                        .withValues(alpha: p.tabActiveOpacity))
                                 : p.surfaceAlt,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: !enabled
                               ? p.borderDisabled
                               : medication.ringLikeAlarm
-                                  ? p.primary.withValues(alpha: 0.55)
+                                  ? mc.main.withValues(alpha: 0.55)
                                   : p.border,
                         ),
                       ),
@@ -333,7 +360,9 @@ class _AlarmCard extends StatelessWidget {
                               color: !enabled
                                   ? p.textMuted
                                   : medication.ringLikeAlarm
-                                      ? p.tabActiveText
+                                      ? (hasCustomColor
+                                          ? mc.tintText
+                                          : p.tabActiveText)
                                       : p.textSecondary,
                             ),
                             const SizedBox(width: 4),
@@ -347,7 +376,9 @@ class _AlarmCard extends StatelessWidget {
                                 color: !enabled
                                     ? p.textMuted
                                     : medication.ringLikeAlarm
-                                        ? p.tabActiveText
+                                        ? (hasCustomColor
+                                            ? mc.tintText
+                                            : p.tabActiveText)
                                         : p.textSecondary,
                               ),
                             ),
