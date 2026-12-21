@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -192,6 +194,62 @@ void main() {
     );
     await vm2.checkActiveRingingAlarm();
     expect(vm2.ringingMedication?.id, 'med_real_1');
+  });
+
+  test('Background notification action persists dose and onAppResumed reloads it',
+      () async {
+    final storage = StorageService();
+    const med = Medication(
+      id: 'med_bg_1',
+      name: 'Vitamina B12',
+      dosage: '1 cápsula',
+      hour: 8,
+      minute: 0,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+    );
+    await storage.setOnboardingCompleted(true);
+    await storage.saveMedications([med]);
+
+    final scheduler = FakeAlarmScheduler();
+    final vm = MedicationViewModel(
+      repository: MedicationRepository(
+        storageService: storage,
+        alarmScheduler: scheduler,
+      ),
+    );
+    await vm.initialize();
+
+    final today = DateTime.now();
+    expect(vm.statusFor('med_bg_1', today), DoseStatus.pending);
+
+    // Simulate user tapping "Sim, já tomei!" directly on the notification in background isolate
+    await handleBackgroundNotificationAction(
+      NotificationResponse(
+        notificationResponseType:
+            NotificationResponseType.selectedNotificationAction,
+        actionId: AlarmActionIds.markTaken,
+        payload: jsonEncode({'medicationId': 'med_bg_1'}),
+      ),
+      storageService: storage,
+      scheduler: scheduler,
+    );
+
+    // Resuming the app reloads SharedPreferences and sees the background mark immediately
+    await vm.onAppResumed();
+    expect(vm.statusFor('med_bg_1', today), DoseStatus.taken);
+
+    // Also verify background snooze action schedules a 10m snooze
+    await handleBackgroundNotificationAction(
+      NotificationResponse(
+        notificationResponseType:
+            NotificationResponseType.selectedNotificationAction,
+        actionId: AlarmActionIds.snooze10,
+        payload: jsonEncode({'medicationId': 'med_bg_1'}),
+      ),
+      storageService: storage,
+      scheduler: scheduler,
+    );
+    expect(scheduler.snoozedIds, contains('med_bg_1'));
   });
 
   testWidgets(

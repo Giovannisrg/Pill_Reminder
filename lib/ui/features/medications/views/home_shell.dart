@@ -37,7 +37,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      widget.viewModel.checkActiveRingingAlarm();
+      widget.viewModel.onAppResumed();
     }
   }
 

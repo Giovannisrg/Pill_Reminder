@@ -84,8 +84,26 @@ class MedicationViewModel extends ChangeNotifier {
     }
   }
 
-  /// Called when the app returns to the foreground (e.g., woken by a full-screen
-  /// alarm intent while already open in background).
+  /// Called when the app returns to the foreground: reloads fresh disk data
+  /// (picking up any dose marked from `notificationTapBackground`) and checks
+  /// if a full-screen alarm notification is currently active.
+  Future<void> onAppResumed() async {
+    if (_isLoading) return;
+
+    try {
+      final fresh = await _repository.reloadFromDisk();
+      _medications = List<Medication>.from(fresh.medications)
+        ..sort(_compareMedications);
+      _doseLogs = fresh.logs;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to reload storage on resume: $e');
+    }
+
+    await checkActiveRingingAlarm();
+  }
+
+  /// Checks if a full-screen alarm notification is currently active in the OS.
   Future<void> checkActiveRingingAlarm() async {
     if (_isLoading || _ringingMedication != null || _medications.isEmpty) {
       return;

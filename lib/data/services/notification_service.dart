@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../domain/models/medication.dart';
+import 'storage_service.dart';
 
 /// Action IDs shared across Android and iOS notification buttons.
 class AlarmActionIds {
@@ -31,11 +33,70 @@ class AlarmNotificationEvent {
 }
 
 /// Background notification action entry point (required by flutter_local_notifications).
+/// Persists "Sim, já tomei!" / "Não vou tomar" directly into [SharedPreferences]
+/// and handles "Adiar 10m" even when the main UI isolate is closed or terminated.
 @pragma('vm:entry-point')
-void notificationTapBackground(NotificationResponse response) {
-  debugPrint(
-    'Background alarm response: action=${response.actionId}, payload=${response.payload}',
-  );
+Future<void> notificationTapBackground(NotificationResponse response) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await handleBackgroundNotificationAction(response);
+}
+
+/// Extracted helper so background action persistence can also be unit-tested cleanly.
+Future<void> handleBackgroundNotificationAction(
+  NotificationResponse response, {
+  StorageService? storageService,
+  AlarmScheduler? scheduler,
+}) async {
+  final payload = response.payload;
+  if (payload == null || payload.isEmpty) return;
+
+  try {
+    final decoded = jsonDecode(payload) as Map<String, dynamic>;
+    final medId = decoded['medicationId'] as String?;
+    if (medId == null || medId.isEmpty) return;
+
+    final storage = storageService ?? StorageService();
+    final now = DateTime.now();
+
+    if (response.actionId == AlarmActionIds.markTaken) {
+      await storage.recordDoseStatus(
+        medicationId: medId,
+        date: now,
+        status: DoseStatus.taken,
+      );
+      return;
+    }
+
+    if (response.actionId == AlarmActionIds.skipDose) {
+      await storage.recordDoseStatus(
+        medicationId: medId,
+        date: now,
+        status: DoseStatus.skipped,
+      );
+      return;
+    }
+
+    if (response.actionId == AlarmActionIds.snooze10) {
+      final meds = await storage.loadMedications();
+      Medication? target;
+      for (final m in meds) {
+        if (m.id == medId) {
+          target = m;
+          break;
+        }
+      }
+      if (target != null) {
+        final alarmScheduler = scheduler ?? NotificationService();
+        await alarmScheduler.initialize();
+        await alarmScheduler.scheduleSnooze(
+          target,
+          delay: const Duration(minutes: 10),
+        );
+      }
+    }
+  } catch (e) {
+    debugPrint('Background alarm action failed: $e');
+  }
 }
 
 /// Abstract contract for scheduling/cancelling OS-level alarms (allows clean unit testing).

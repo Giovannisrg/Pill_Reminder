@@ -62,6 +62,15 @@ class MedicationRepository {
     await _storage.saveDoseLogs(logs);
   }
 
+  /// Reloads fresh dose logs and medications from disk (`prefs.reload()`),
+  /// picking up any dose marked from a background notification action.
+  Future<({List<Medication> medications, Map<String, Map<String, DoseStatus>> logs})>
+      reloadFromDisk() async {
+    final meds = await _storage.loadMedications();
+    final logs = await _storage.loadDoseLogs();
+    return (medications: meds, logs: logs);
+  }
+
   Future<void> syncAlarm(Medication medication) async {
     await _scheduler.scheduleMedicationAlarms(medication);
   }
