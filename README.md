@@ -5,6 +5,12 @@
 <h1 align="center">💊 Pill Reminder</h1>
 
 <p align="center">
+  <a href="https://github.com/Giovannisrg/Pill_Reminder/actions/workflows/ci.yml">
+    <img src="https://github.com/Giovannisrg/Pill_Reminder/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+  </a>
+</p>
+
+<p align="center">
   Um app leve e fofo em <strong>Flutter / Dart</strong> para <strong>Android e iOS</strong> feito para acompanhar sua rotina de remédios sem estresse.
 </p>
 
@@ -24,6 +30,7 @@
   - 💙 **Azul e Preto** *(Noite Azul)*
   - ☁️ **Azul e Branco** *(Nuvem Celeste)*
   - 💛 **Amarelo Claro** *(Solzinho Pastel)*
+- **Cores individuais por remédio/alarme:** além dos temas, cada remédio pode ter sua própria cor (entre 8 opções ou herdar a cor do tema) — transformando o card no calendário e toda a tela de *Alarme Tocando*.
 
 ---
 
@@ -70,3 +77,10 @@ flutter run
 ```
 
 > **Dica para Android (Xiaomi / HyperOS):** para garantir que o alarme toque mesmo com o app fechado, libere *Economia de bateria → Sem restrições* e *Início automático em segundo plano* nas configurações do app no celular.
+
+---
+
+## 🔄 CI/CD (GitHub Actions)
+
+- **CI (`ci.yml`):** roda automaticamente a cada `push` na `main` e em Pull Requests — executa `flutter analyze`, `flutter test`, gera o APK de release (disponível nos *Artifacts*) e valida o build iOS (`--no-codesign`).
+- **Release (`release.yml`):** ao publicar uma tag semântica (ex.: `git tag v1.0.0 && git push origin v1.0.0`), gera o `.apk` e o `.aab` e cria automaticamente uma **GitHub Release** com os arquivos prontos para download.
