@@ -109,6 +109,7 @@ abstract class AlarmScheduler {
   );
   Future<bool> requestPermissions();
   Future<void> scheduleMedicationAlarms(Medication medication);
+  Future<void> rescheduleRecurringOnly(Medication medication);
   Future<void> cancelMedicationAlarms(Medication medication);
   Future<void> cancelAllAlarms();
   Future<void> scheduleSnooze(Medication medication, {Duration delay});
@@ -501,6 +502,13 @@ class NotificationService implements AlarmScheduler {
   Future<void> scheduleMedicationAlarms(Medication medication) async {
     if (!_initialized) await initialize();
     await cancelMedicationAlarms(medication);
+    await _scheduleWithoutCancelling(medication);
+  }
+
+  /// Restores future weekly recurring alarms without cancelling any active snooze (+8).
+  @override
+  Future<void> rescheduleRecurringOnly(Medication medication) async {
+    if (!_initialized) await initialize();
     await _scheduleWithoutCancelling(medication);
   }
 

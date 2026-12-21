@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/medication.dart';
@@ -6,7 +8,7 @@ import '../../../core/theme/medication_colors.dart';
 import '../view_models/medication_view_model.dart';
 
 /// Tela 2: Aba de Alarmes — configure horários, dias da semana e modo Alarme vs. Notificação.
-class AlarmsScreen extends StatelessWidget {
+class AlarmsScreen extends StatefulWidget {
   const AlarmsScreen({
     super.key,
     required this.viewModel,
@@ -17,10 +19,34 @@ class AlarmsScreen extends StatelessWidget {
   final void Function(Medication medication) onEditMedication;
 
   @override
+  State<AlarmsScreen> createState() => _AlarmsScreenState();
+}
+
+class _AlarmsScreenState extends State<AlarmsScreen> {
+  Timer? _countdownTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _countdownTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final meds = viewModel.medications;
-    final nextAlarm = viewModel.nextUpcomingAlarm;
+    final meds = widget.viewModel.medications;
+    final nextAlarm = widget.viewModel.nextUpcomingAlarm;
 
     return SafeArea(
       bottom: false,
@@ -94,9 +120,10 @@ class AlarmsScreen extends StatelessWidget {
                     TextButton(
                       onPressed: () async {
                         if (nextAlarm.medication.ringLikeAlarm) {
-                          viewModel.openRingingScreen(nextAlarm.medication);
+                          widget.viewModel
+                              .openRingingScreen(nextAlarm.medication);
                         } else {
-                          await viewModel
+                          await widget.viewModel
                               .sendTestNotification(nextAlarm.medication);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -156,10 +183,11 @@ class AlarmsScreen extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _AlarmCard(
                     medication: med,
-                    onToggle: (val) => viewModel.toggleAlarm(med.id, val),
+                    onToggle: (val) =>
+                        widget.viewModel.toggleAlarm(med.id, val),
                     onToggleAlarmMode: (val) =>
-                        viewModel.toggleAlarmMode(med.id, val),
-                    onTap: () => onEditMedication(med),
+                        widget.viewModel.toggleAlarmMode(med.id, val),
+                    onTap: () => widget.onEditMedication(med),
                   ),
                 ),
               ),

@@ -20,6 +20,7 @@ class FakeAlarmScheduler implements AlarmScheduler {
       StreamController<AlarmNotificationEvent>.broadcast();
 
   final List<String> scheduledIds = [];
+  final List<String> restoredIds = [];
   final List<String> cancelledIds = [];
   final List<String> snoozedIds = [];
   bool permissionRequested = false;
@@ -59,6 +60,13 @@ class FakeAlarmScheduler implements AlarmScheduler {
       scheduledIds.add(medication.id);
     } else {
       cancelledIds.add(medication.id);
+    }
+  }
+
+  @override
+  Future<void> rescheduleRecurringOnly(Medication medication) async {
+    if (medication.enabled) {
+      restoredIds.add(medication.id);
     }
   }
 
@@ -194,6 +202,8 @@ void main() {
     );
     await vm2.checkActiveRingingAlarm();
     expect(vm2.ringingMedication?.id, 'med_real_1');
+    // Silencing the active notification MUST restore next week's recurring alarm!
+    expect(scheduler2.restoredIds, contains('med_real_1'));
   });
 
   test('Background notification action persists dose and onAppResumed reloads it',

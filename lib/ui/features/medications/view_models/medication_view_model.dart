@@ -12,13 +12,15 @@ class MedicationViewModel extends ChangeNotifier {
   MedicationViewModel({
     required this._repository,
     DateTime? initialDate,
-  }) : _selectedDate = _stripTime(initialDate ?? DateTime.now());
+  })  : _selectedDate = _stripTime(initialDate ?? DateTime.now()),
+        _lastKnownToday = _stripTime(DateTime.now());
 
   final MedicationRepository _repository;
 
   List<Medication> _medications = [];
   Map<String, Map<String, DoseStatus>> _doseLogs = {};
   DateTime _selectedDate;
+  DateTime _lastKnownToday;
   bool _isLoading = true;
   bool _onboardingCompleted = false;
   String _userName = '';
@@ -84,11 +86,19 @@ class MedicationViewModel extends ChangeNotifier {
     }
   }
 
-  /// Called when the app returns to the foreground: reloads fresh disk data
-  /// (picking up any dose marked from `notificationTapBackground`) and checks
-  /// if a full-screen alarm notification is currently active.
+  /// Called when the app returns to the foreground: advances selected date if
+  /// midnight passed, reloads fresh disk data (picking up any dose marked from
+  /// `notificationTapBackground`), and checks if a full-screen alarm is active.
   Future<void> onAppResumed() async {
     if (_isLoading) return;
+
+    final currentToday = _stripTime(DateTime.now());
+    if (currentToday != _lastKnownToday) {
+      if (_selectedDate == _lastKnownToday) {
+        _selectedDate = currentToday;
+      }
+      _lastKnownToday = currentToday;
+    }
 
     try {
       final fresh = await _repository.reloadFromDisk();
@@ -170,13 +180,24 @@ class MedicationViewModel extends ChangeNotifier {
   }
 
   Future<void> _onAlarmEvent(AlarmNotificationEvent event) async {
-    if (event.notificationId != null) {
+    final silenced = event.notificationId != null;
+    if (silenced) {
       await _repository.alarmScheduler
           .silenceActiveNotification(event.notificationId!);
     }
 
     final med = _findById(event.medicationId);
     if (med == null) return;
+
+    // On Android, flutter_local_notifications.cancel(id) also clears the
+    // recurring AlarmManager entry for that weekday — restore next week's slot!
+    if (silenced && med.enabled) {
+      try {
+        await _repository.restoreRecurringAlarms(med);
+      } catch (e) {
+        debugPrint('Failed to restore recurring alarm for ${med.id}: $e');
+      }
+    }
 
     final today = _stripTime(DateTime.now());
     if (event.actionId == AlarmActionIds.markTaken) {

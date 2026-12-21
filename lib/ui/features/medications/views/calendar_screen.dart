@@ -361,145 +361,171 @@ class CalendarScreen extends StatelessWidget {
   }
 
   void _showProfileAndThemeSheet(BuildContext context) {
-    final nameController = TextEditingController(text: viewModel.userName);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) {
-        return ListenableBuilder(
-          listenable: viewModel,
-          builder: (ctx, _) {
-            final p = viewModel.palette;
-            final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+      builder: (_) => _ProfileAndThemeSheet(viewModel: viewModel),
+    );
+  }
+}
 
-            return Container(
-              padding: EdgeInsets.fromLTRB(22, 16, 22, bottomInset + 26),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
-                border: Border(
-                  top: BorderSide(color: p.border),
-                  left: BorderSide(color: p.border),
-                  right: BorderSide(color: p.border),
+class _ProfileAndThemeSheet extends StatefulWidget {
+  const _ProfileAndThemeSheet({required this.viewModel});
+
+  final MedicationViewModel viewModel;
+
+  @override
+  State<_ProfileAndThemeSheet> createState() => _ProfileAndThemeSheetState();
+}
+
+class _ProfileAndThemeSheetState extends State<_ProfileAndThemeSheet> {
+  late final TextEditingController _nameController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.viewModel.userName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.viewModel,
+      builder: (ctx, _) {
+        final p = widget.viewModel.palette;
+        final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+
+        return Container(
+          padding: EdgeInsets.fromLTRB(22, 16, 22, bottomInset + 26),
+          decoration: BoxDecoration(
+            color: p.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border(
+              top: BorderSide(color: p.border),
+              left: BorderSide(color: p.border),
+              right: BorderSide(color: p.border),
+            ),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
                 ),
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: p.border,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                const SizedBox(height: 16),
+                Text(
+                  'Perfil e Temas',
+                  style: AppTheme.display(size: 22, color: p.textPrimary),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _nameController,
+                  textCapitalization: TextCapitalization.words,
+                  style: AppTheme.body(
+                    size: 14,
+                    weight: FontWeight.w600,
+                    color: p.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Como posso te chamar?',
+                    labelStyle: AppTheme.body(
+                      size: 13,
+                      color: p.textSecondary,
+                    ),
+                    filled: true,
+                    fillColor: p.surfaceAlt,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: p.primary, width: 1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Escolha o tema do app',
+                  style: AppTheme.body(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ThemePickerGrid(
+                  selectedId: widget.viewModel.themeId,
+                  onSelect: (id) => widget.viewModel.setTheme(id),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      widget.viewModel.updateUserName(_nameController.text);
+                      Navigator.of(context).pop();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: p.primary,
+                      foregroundColor: p.onPrimary,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Perfil e Temas',
-                      style: AppTheme.display(size: 22, color: p.textPrimary),
+                    child: Text(
+                      'Concluir',
+                      style: AppTheme.display(size: 15, color: p.onPrimary),
                     ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: nameController,
-                      textCapitalization: TextCapitalization.words,
-                      style: AppTheme.body(
-                        size: 14,
-                        weight: FontWeight.w600,
-                        color: p.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Como posso te chamar?',
-                        labelStyle: AppTheme.body(
-                          size: 13,
-                          color: p.textSecondary,
-                        ),
-                        filled: true,
-                        fillColor: p.surfaceAlt,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(color: p.border),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(color: p.border),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(color: p.primary, width: 1.5),
-                        ),
-                      ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () async {
+                      Navigator.of(context).pop();
+                      await widget.viewModel.resetApp();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: p.skip,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'Escolha o tema do app',
+                    child: Text(
+                      'Recomeçar app do zero',
                       style: AppTheme.body(
                         size: 13,
                         weight: FontWeight.w700,
-                        color: p.textSecondary,
+                        color: p.skip,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    ThemePickerGrid(
-                      selectedId: viewModel.themeId,
-                      onSelect: (id) => viewModel.setTheme(id),
-                    ),
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          viewModel.updateUserName(nameController.text);
-                          Navigator.of(sheetCtx).pop();
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: p.primary,
-                          foregroundColor: p.onPrimary,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                        ),
-                        child: Text(
-                          'Concluir',
-                          style: AppTheme.display(size: 15, color: p.onPrimary),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      width: double.infinity,
-                      child: TextButton(
-                        onPressed: () async {
-                          Navigator.of(sheetCtx).pop();
-                          await viewModel.resetApp();
-                        },
-                        style: TextButton.styleFrom(
-                          foregroundColor: p.skip,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                        ),
-                        child: Text(
-                          'Recomeçar app do zero',
-                          style: AppTheme.body(
-                            size: 13,
-                            weight: FontWeight.w700,
-                            color: p.skip,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            );
-          },
+              ],
+            ),
+          ),
         );
       },
     );

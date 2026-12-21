@@ -32,6 +32,7 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
   late MedicationIconType _selectedIcon;
   late MedicationColorId _selectedColor;
   late bool _ringLikeAlarm;
+  bool _showWeekdayError = false;
 
   static const _dayOrder = [7, 1, 2, 3, 4, 5, 6];
   static const _dayLabels = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -76,13 +77,9 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
   }
 
   void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    if (_selectedWeekdays.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Escolha pelo menos um dia da semana.')),
-      );
-      return;
-    }
+    final hasDays = _selectedWeekdays.isNotEmpty;
+    setState(() => _showWeekdayError = !hasDays);
+    if (!_formKey.currentState!.validate() || !hasDays) return;
 
     final existing = widget.existing;
     final med = Medication(
@@ -329,6 +326,7 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
                           _selectedWeekdays.remove(weekday);
                         } else {
                           _selectedWeekdays.add(weekday);
+                          _showWeekdayError = false;
                         }
                       });
                     },
@@ -356,6 +354,17 @@ class _MedicationFormSheetState extends State<MedicationFormSheet> {
                   );
                 }),
               ),
+              if (_showWeekdayError) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Escolha pelo menos um dia da semana.',
+                  style: AppTheme.body(
+                    size: 12,
+                    weight: FontWeight.w700,
+                    color: p.skip,
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
 
               // Alarm mode toggle

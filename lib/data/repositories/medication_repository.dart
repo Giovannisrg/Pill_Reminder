@@ -75,6 +75,10 @@ class MedicationRepository {
     await _scheduler.scheduleMedicationAlarms(medication);
   }
 
+  Future<void> restoreRecurringAlarms(Medication medication) async {
+    await _scheduler.rescheduleRecurringOnly(medication);
+  }
+
   Future<void> cancelAlarm(Medication medication) async {
     await _scheduler.cancelMedicationAlarms(medication);
   }
