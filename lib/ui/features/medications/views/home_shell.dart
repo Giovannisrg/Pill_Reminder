@@ -9,7 +9,7 @@ import 'alarms_screen.dart';
 import 'calendar_screen.dart';
 import 'medication_form_sheet.dart';
 
-/// Main shell with the floating pill Bottom Navigation Bar and glowing '+' FAB.
+/// Main shell with the docked Bottom Navigation Bar and glowing '+' FAB.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.viewModel});
 
@@ -127,35 +127,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
         return Scaffold(
           backgroundColor: p.bg,
-          body: Stack(
+          body: IndexedStack(
+            index: _activeIndex,
             children: [
-              IndexedStack(
-                index: _activeIndex,
-                children: [
-                  CalendarScreen(
-                    viewModel: vm,
-                    onEditMedication: (med) => _openForm(existing: med),
-                  ),
-                  AlarmsScreen(
-                    viewModel: vm,
-                    onEditMedication: (med) => _openForm(existing: med),
-                  ),
-                ],
+              CalendarScreen(
+                viewModel: vm,
+                onEditMedication: (med) => _openForm(existing: med),
               ),
-              Positioned(
-                left: 20,
-                right: 20,
-                bottom: 22,
-                child: SafeArea(
-                  top: false,
-                  child: _FloatingBottomNavBar(
-                    activeIndex: _activeIndex,
-                    onSelectTab: (idx) => setState(() => _activeIndex = idx),
-                    onTapAdd: () => _openForm(),
-                  ),
-                ),
+              AlarmsScreen(
+                viewModel: vm,
+                onEditMedication: (med) => _openForm(existing: med),
               ),
             ],
+          ),
+          bottomNavigationBar: _DockedBottomNavBar(
+            activeIndex: _activeIndex,
+            onSelectTab: (idx) => setState(() => _activeIndex = idx),
+            onTapAdd: () => _openForm(),
           ),
         );
       },
@@ -163,8 +151,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
-class _FloatingBottomNavBar extends StatelessWidget {
-  const _FloatingBottomNavBar({
+class _DockedBottomNavBar extends StatelessWidget {
+  const _DockedBottomNavBar({
     required this.activeIndex,
     required this.onSelectTab,
     required this.onTapAdd,
@@ -179,64 +167,70 @@ class _FloatingBottomNavBar extends StatelessWidget {
     final p = AppPalette.of(context);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: p.navBg,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: p.border),
+        border: Border(
+          top: BorderSide(color: p.border),
+        ),
         boxShadow: [
           BoxShadow(
             color: (p.isDark ? Colors.black : p.primary)
-                .withValues(alpha: p.isDark ? 0.45 : 0.14),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+                .withValues(alpha: p.isDark ? 0.35 : 0.08),
+            blurRadius: 18,
+            offset: const Offset(0, -4),
           ),
         ],
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _NavTabItem(
-              icon: Icons.calendar_today_rounded,
-              label: 'Calendário',
-              active: activeIndex == 0,
-              onTap: () => onSelectTab(0),
-            ),
-          ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: onTapAdd,
-            child: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: p.primary,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: p.primary.withValues(alpha: 0.4),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: _NavTabItem(
+                  icon: Icons.calendar_today_rounded,
+                  label: 'Calendário',
+                  active: activeIndex == 0,
+                  onTap: () => onSelectTab(0),
+                ),
+              ),
+              const SizedBox(width: 10),
+              GestureDetector(
+                onTap: onTapAdd,
+                child: Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: p.primary,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: p.primary.withValues(alpha: 0.4),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
-                ],
+                  child: Icon(
+                    Icons.add_rounded,
+                    color: p.onPrimary,
+                    size: 28,
+                  ),
+                ),
               ),
-              child: Icon(
-                Icons.add_rounded,
-                color: p.onPrimary,
-                size: 28,
+              const SizedBox(width: 10),
+              Expanded(
+                child: _NavTabItem(
+                  icon: Icons.notifications_none_rounded,
+                  label: 'Alarmes',
+                  active: activeIndex == 1,
+                  onTap: () => onSelectTab(1),
+                ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _NavTabItem(
-              icon: Icons.notifications_none_rounded,
-              label: 'Alarmes',
-              active: activeIndex == 1,
-              onTap: () => onSelectTab(1),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
