@@ -13,6 +13,7 @@ import 'package:pilula_roxa/domain/models/medication.dart';
 import 'package:pilula_roxa/main.dart';
 import 'package:pilula_roxa/ui/core/theme/app_theme.dart';
 import 'package:pilula_roxa/ui/features/medications/view_models/medication_view_model.dart';
+import 'package:pilula_roxa/ui/features/medications/views/full_calendar_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeAlarmScheduler implements AlarmScheduler {
@@ -401,5 +402,117 @@ void main() {
 
     expect(vm.ringingMedication, isNull);
     expect(vm.statusFor(medId, DateTime.now()), DoseStatus.taken);
+  });
+
+  testWidgets(
+      'Full monthly calendar navigates month by month, enforces ±3 years limit, and selects date',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final storage = StorageService();
+    const med = Medication(
+      id: 'med_cal_1',
+      name: 'Magnésio',
+      dosage: '1 comprimido',
+      hour: 21,
+      minute: 0,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+    );
+    await storage.setOnboardingCompleted(true);
+    await storage.saveUserName('Giovanni');
+    await storage.saveMedications([med]);
+
+    final fixedToday = DateTime(2026, 12, 22);
+    final vm = MedicationViewModel(
+      repository: MedicationRepository(
+        storageService: storage,
+        alarmScheduler: FakeAlarmScheduler(),
+      ),
+      initialDate: fixedToday,
+    );
+    await vm.initialize();
+
+    // 1. Verify Home screen opens FullCalendarSheet when tapping the month pill button
+    await tester.pumpWidget(PillReminderApp(viewModel: vm));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('open_full_calendar_button')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('open_full_calendar_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Calendário Completo'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('full_calendar_close_button')));
+    await tester.pumpAndSettle();
+
+    // 2. Test FullCalendarSheet deterministically with fixed referenceToday (2026-12-22)
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.buildTheme(AppPalettes.purpleDark),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: FullCalendarSheet(
+              viewModel: vm,
+              referenceToday: fixedToday,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dezembro 2026'), findsOneWidget);
+    expect(find.text('Mês atual'), findsOneWidget);
+
+    // Move +1 month -> Janeiro 2027, select day 15
+    await tester.tap(find.byKey(const Key('full_calendar_next_month')));
+    await tester.pumpAndSettle();
+    expect(find.text('Janeiro 2027'), findsOneWidget);
+    expect(find.byKey(const Key('full_calendar_today_button')), findsOneWidget);
+
+    // Move +35 more months (+36 total = +3 years -> Dezembro 2029)
+    for (int i = 0; i < 35; i++) {
+      await tester.tap(find.byKey(const Key('full_calendar_next_month')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Dezembro 2029'), findsOneWidget);
+    expect(find.text('Limite máximo (+3 anos)'), findsOneWidget);
+
+    // Extra tap must NOT go past Dezembro 2029
+    await tester.tap(find.byKey(const Key('full_calendar_next_month')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dezembro 2029'), findsOneWidget);
+
+    // Jump straight back to today via "Hoje" shortcut
+    await tester.tap(find.byKey(const Key('full_calendar_today_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dezembro 2026'), findsOneWidget);
+    expect(find.text('Mês atual'), findsOneWidget);
+
+    // Move -36 months (-3 years -> Dezembro 2023)
+    for (int i = 0; i < 36; i++) {
+      await tester.tap(find.byKey(const Key('full_calendar_prev_month')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Dezembro 2023'), findsOneWidget);
+    expect(find.text('Limite mínimo (-3 anos)'), findsOneWidget);
+
+    // Extra tap must NOT go before Dezembro 2023
+    await tester.tap(find.byKey(const Key('full_calendar_prev_month')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dezembro 2023'), findsOneWidget);
+
+    // Tap day 15 of Dezembro 2023 and confirm
+    await tester.tap(find.byKey(const Key('calendar_day_2023_12_15')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ir para 15/12/2023'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('full_calendar_confirm_button')));
+    await tester.pumpAndSettle();
+    expect(vm.selectedDate, DateTime(2023, 12, 15));
   });
 }

@@ -7,6 +7,7 @@ import '../../../core/theme/medication_colors.dart';
 import '../../../core/widgets/kawaii_pill_mascot.dart';
 import '../../../core/widgets/theme_picker_grid.dart';
 import '../view_models/medication_view_model.dart';
+import 'full_calendar_sheet.dart';
 
 /// Tela 1: Calendário Semanal & Checklist de Remédios.
 class CalendarScreen extends StatelessWidget {
@@ -33,11 +34,21 @@ class CalendarScreen extends StatelessWidget {
         selected.month == today.month &&
         selected.day == today.day;
 
-    final dateLabel = _capitalize(
-      DateFormat("EEEE, d 'de' MMM", 'pt_BR').format(selected),
-    );
+    final dateLabel = selected.year == today.year
+        ? _capitalize(
+            DateFormat("EEEE, d 'de' MMM", 'pt_BR').format(selected),
+          )
+        : _capitalize(
+            DateFormat("EEEE, d 'de' MMM 'de' yyyy", 'pt_BR').format(selected),
+          );
     final monthLabel = _capitalize(
       DateFormat('MMMM yyyy', 'pt_BR').format(selected),
+    );
+    final isInCurrentWeek = weekDays.any(
+      (d) =>
+          d.year == today.year &&
+          d.month == today.month &&
+          d.day == today.day,
     );
 
     final greeting = viewModel.userName.isNotEmpty
@@ -171,24 +182,103 @@ class CalendarScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            // Weekly Calendar Header
+            // Weekly Calendar Header + Full Calendar Button
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Esta semana',
-                  style: AppTheme.display(
-                    size: 16,
-                    weight: FontWeight.w500,
-                    color: p.textPrimary,
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          isInCurrentWeek ? 'Esta semana' : 'Semana escolhida',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.display(
+                            size: 16,
+                            weight: FontWeight.w500,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (!isInCurrentWeek) ...[
+                        const SizedBox(width: 6),
+                        InkWell(
+                          key: const Key('week_back_to_today_button'),
+                          onTap: () => viewModel.selectDate(today),
+                          borderRadius: BorderRadius.circular(99),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              'Hoje',
+                              style: AppTheme.body(
+                                size: 11,
+                                weight: FontWeight.w700,
+                                color: p.isDark ? p.accent : p.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                Text(
-                  monthLabel,
-                  style: AppTheme.body(
-                    size: 12,
-                    weight: FontWeight.w600,
-                    color: p.textMuted,
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Abrir calendário completo',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const Key('open_full_calendar_button'),
+                      onTap: () => _showFullCalendarSheet(context),
+                      borderRadius: BorderRadius.circular(99),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.surfaceGlow,
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: p.primary.withValues(alpha: 0.55),
+                            width: 1.3,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.calendar_month_rounded,
+                              size: 15,
+                              color: p.isDark ? p.accent : p.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              monthLabel,
+                              style: AppTheme.body(
+                                size: 12,
+                                weight: FontWeight.w700,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 16,
+                              color: p.isDark ? p.accent : p.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -266,7 +356,9 @@ class CalendarScreen extends StatelessWidget {
             Text(
               isToday
                   ? 'Remédios de hoje'
-                  : 'Remédios de ${DateFormat('dd/MM').format(selected)}',
+                  : selected.year == today.year
+                      ? 'Remédios de ${DateFormat('dd/MM').format(selected)}'
+                      : 'Remédios de ${DateFormat('dd/MM/yyyy').format(selected)}',
               style: AppTheme.display(
                 size: 16,
                 weight: FontWeight.w500,
@@ -358,6 +450,15 @@ class CalendarScreen extends StatelessWidget {
   String _capitalize(String s) {
     if (s.isEmpty) return s;
     return s[0].toUpperCase() + s.substring(1);
+  }
+
+  void _showFullCalendarSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => FullCalendarSheet(viewModel: viewModel),
+    );
   }
 
   void _showProfileAndThemeSheet(BuildContext context) {
